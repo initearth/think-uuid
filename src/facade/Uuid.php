@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace YouVision\ThinkUuid\facade;
+namespace Initearth\ThinkUuid\facade;
 
 use DateTimeInterface;
 use Ramsey\Uuid\UuidInterface;
@@ -24,7 +24,7 @@ use think\Facade;
  * @method static \Ramsey\Uuid\UuidFactoryInterface getFactory()
  * @method static array getConfig()
  *
- * @see \YouVision\ThinkUuid\Uuid
+ * @see \Initearth\ThinkUuid\Uuid
  */
 class Uuid extends Facade
 {

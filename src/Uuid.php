@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace YouVision\ThinkUuid;
+namespace Initearth\ThinkUuid;
 
 use DateTimeInterface;
 use InvalidArgumentException;

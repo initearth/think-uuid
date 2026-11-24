@@ -1,5 +1,5 @@
 {
-    "name": "youvision/think-uuid",
+    "name": "initearth/think-uuid",
     "description": "ThinkPHP 8 的 UUID 生成与解析组件，基于 ramsey/uuid",
     "keywords": [
         "thinkphp",
@@ -29,7 +29,7 @@
     },
     "autoload": {
         "psr-4": {
-            "YouVision\\ThinkUuid\\": "src/"
+            "Initearth\\ThinkUuid\\": "src/"
         },
         "files": [
             "src/helper.php"
@@ -37,13 +37,13 @@
     },
     "autoload-dev": {
         "psr-4": {
-            "YouVision\\ThinkUuid\\Tests\\": "tests/"
+            "Initearth\\ThinkUuid\\Tests\\": "tests/"
         }
     },
     "extra": {
         "think": {
             "services": [
-                "YouVision\\ThinkUuid\\Service"
+                "Initearth\\ThinkUuid\\Service"
             ]
         }
     },

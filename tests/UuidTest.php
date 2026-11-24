@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-namespace YouVision\ThinkUuid\Tests;
+namespace Initearth\ThinkUuid\Tests;
 
 use DateTimeImmutable;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 use Ramsey\Uuid\Uuid as RamseyUuid;
 use Ramsey\Uuid\UuidInterface;
-use YouVision\ThinkUuid\Uuid;
+use Initearth\ThinkUuid\Uuid;
 
 class UuidTest extends TestCase
 {

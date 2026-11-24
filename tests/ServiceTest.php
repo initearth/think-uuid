@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace YouVision\ThinkUuid\Tests;
+namespace Initearth\ThinkUuid\Tests;
 
 use PHPUnit\Framework\TestCase;
 use Ramsey\Uuid\UuidInterface;
 use think\App;
-use YouVision\ThinkUuid\Service;
-use YouVision\ThinkUuid\Uuid;
+use Initearth\ThinkUuid\Service;
+use Initearth\ThinkUuid\Uuid;
 
 class ServiceTest extends TestCase
 {
@@ -70,10 +70,10 @@ class ServiceTest extends TestCase
     {
         $this->createApp();
 
-        $uuid = \YouVision\ThinkUuid\facade\Uuid::v4();
+        $uuid = \Initearth\ThinkUuid\facade\Uuid::v4();
 
         $this->assertInstanceOf(UuidInterface::class, $uuid);
         $this->assertSame(4, $uuid->getVersion());
-        $this->assertTrue(\YouVision\ThinkUuid\facade\Uuid::isValid($uuid));
+        $this->assertTrue(\Initearth\ThinkUuid\facade\Uuid::isValid($uuid));
     }
 }

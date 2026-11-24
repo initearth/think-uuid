@@ -18,7 +18,7 @@
 ## 安装
 
 ```bash
-composer require youvision/think-uuid
+composer require initearth/think-uuid
 ```
 
 包已通过 `extra.think.services` 声明服务，执行以下命令完成服务发现：
@@ -31,7 +31,7 @@ php think service:discover
 
 ```php
 return [
-    \YouVision\ThinkUuid\Service::class,
+    \Initearth\ThinkUuid\Service::class,
 ];
 ```
 
@@ -71,7 +71,7 @@ uuid('v5', null, 'example.com'); // 使用配置的命名空间生成 v5
 ### 门面
 
 ```php
-use YouVision\ThinkUuid\facade\Uuid;
+use Initearth\ThinkUuid\facade\Uuid;
 
 $uuid = Uuid::v4();              // Ramsey\Uuid\UuidInterface
 $id   = Uuid::v7()->toString();  // 36 位字符串
@@ -121,7 +121,7 @@ $uuid->namespace('url');          // 获取预定义命名空间
 ### 数据库主键
 
 ```php
-use YouVision\ThinkUuid\facade\Uuid;
+use Initearth\ThinkUuid\facade\Uuid;
 
 $id = Uuid::v7()->toString();
 ```

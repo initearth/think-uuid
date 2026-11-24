@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use YouVision\ThinkUuid\Uuid;
+use Initearth\ThinkUuid\Uuid;
 
 if (!function_exists('uuid')) {
 
