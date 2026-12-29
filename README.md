@@ -5,14 +5,12 @@
 
 # think-uuid
 
-基于 [ramsey/uuid](https://github.com/ramsey/uuid) 的 ThinkPHP 8 UUID 生成与解析组件。
-
-支持 UUID v1、v3、v4、v5、v6、v7、v8，已适配 ThinkPHP 8 的服务注册、配置与容器。
+基于 [ramsey/uuid](https://github.com/ramsey/uuid) 的 ThinkPHP 8 专用 UUID 生成与解析组件，支持 UUID v1、v3、v4、v5、v6、v7、v8。
 
 ## 环境要求
 
-- PHP >= 8.0
-- ThinkPHP >= 8.0
+- PHP >= 8.3
+- ThinkPHP >= 8.1
 - ramsey/uuid >= 4.7
 
 ## 安装
@@ -21,7 +19,7 @@
 composer require initearth/think-uuid
 ```
 
-包已通过 `extra.think.services` 声明服务，执行以下命令完成服务发现：
+包通过 `extra.think.services` 声明服务，执行以下命令完成服务发现：
 
 ```bash
 php think service:discover
@@ -35,9 +33,11 @@ return [
 ];
 ```
 
+`Service` 通过 ThinkPHP 8 的 `$bind` 属性将 `uuid` 与 `Initearth\ThinkUuid\Uuid::class` 绑定到同一个容器单例，因此支持构造函数依赖注入。
+
 ## 配置
 
-组件默认配置位于 `config/uuid.php`，安装后可将该文件复制到项目 `config/uuid.php` 覆盖默认值：
+组件默认配置位于 `config/uuid.php`，将本文件复制到项目的 `config/uuid.php` 后仅需列出要覆盖的键：
 
 ```php
 return [
@@ -58,29 +58,58 @@ return [
 ];
 ```
 
+配置在构造时校验，非法版本、返回格式或时钟序列会抛出 `InvalidArgumentException`。
+
 ## 使用
 
 ### 助手函数
 
 ```php
+use Initearth\ThinkUuid\UuidVersion;
+
 uuid();      // 按配置的默认版本生成，返回字符串
 uuid('v4');  // 生成 v4
+uuid(UuidVersion::V7); // 也可传入枚举
 uuid('v5', null, 'example.com'); // 使用配置的命名空间生成 v5
+```
+
+### 依赖注入 / 容器
+
+```php
+use Initearth\ThinkUuid\Uuid;
+
+class OrderService
+{
+    public function __construct(private Uuid $uuid)
+    {
+    }
+
+    public function create(): string
+    {
+        return $this->uuid->v7()->toString();
+    }
+}
+
+// 以下三种方式获取的是同一个实例
+app('uuid');
+app(Uuid::class);
 ```
 
 ### 门面
 
 ```php
-use Initearth\ThinkUuid\facade\Uuid;
+use Initearth\ThinkUuid\Facade\Uuid;
 
-$uuid = Uuid::v4();              // Ramsey\Uuid\UuidInterface
-$id   = Uuid::v7()->toString();  // 36 位字符串
+$uuid = Uuid::v4();                     // Ramsey\Uuid\UuidInterface
+$id   = Uuid::v7()->toString();         // 36 位字符串
 $id   = Uuid::v4()->getHex()->toString(); // 32 位小写十六进制
 ```
 
-### 容器实例
+### 生成方法
 
 ```php
+use Initearth\ThinkUuid\UuidVersion;
+
 $uuid = app('uuid');
 
 $uuid->v1();
@@ -90,19 +119,16 @@ $uuid->v5('url', 'example.com');
 $uuid->v6();
 $uuid->v7();
 $uuid->v8('00112233445566778899aabbccddeeff');
-```
 
-### 按配置生成
-
-```php
-$uuid = app('uuid');
-
-// 使用配置中的默认版本
+// 按配置的默认版本/格式生成
 $value = $uuid->generate();
 
-// 指定版本生成
-$value = $uuid->generate('v7');
+// 指定版本生成（支持 UuidVersion 枚举或字符串）
+$value = $uuid->generate(UuidVersion::V7);
 $value = $uuid->generate('v5', null, 'example.com');
+
+// 仅获取 UuidInterface 对象
+$object = $uuid->make('v4');
 ```
 
 `return_type` 为 `object` 时返回 `Ramsey\Uuid\UuidInterface`，为 `string` 时返回 36 位带连字符字符串，为 `simple` 时返回 32 位无连字符字符串。
@@ -118,13 +144,16 @@ $uuid->parse($uuidObject);        // 原样返回
 $uuid->namespace('url');          // 获取预定义命名空间
 ```
 
-### 数据库主键
+### 自定义 ramsey/uuid 工厂
 
 ```php
-use Initearth\ThinkUuid\facade\Uuid;
+use Initearth\ThinkUuid\Uuid;
+use Ramsey\Uuid\UuidFactory;
 
-$id = Uuid::v7()->toString();
+$uuid = new Uuid(['version' => 'v7'], new UuidFactory());
 ```
+
+### 数据库主键
 
 v7 按时间戳排序，索引友好，适合作为 MySQL、PostgreSQL 等数据库的主键；使用 `char(36)` 存储带连字符字符串，或使用 `binary(16)` 存储 `Uuid::v7()->getBytes()`。
 
@@ -144,7 +173,7 @@ v7 按时间戳排序，索引友好，适合作为 MySQL、PostgreSQL 等数据
 
 ```bash
 composer install
-vendor/bin/phpunit
+composer test
 ```
 
 ## License

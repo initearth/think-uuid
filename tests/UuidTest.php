@@ -5,13 +5,15 @@ declare(strict_types=1);
 namespace Initearth\ThinkUuid\Tests;
 
 use DateTimeImmutable;
+use Initearth\ThinkUuid\Uuid;
+use Initearth\ThinkUuid\UuidVersion;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 use Ramsey\Uuid\Uuid as RamseyUuid;
+use Ramsey\Uuid\UuidFactory;
 use Ramsey\Uuid\UuidInterface;
-use Initearth\ThinkUuid\Uuid;
 
-class UuidTest extends TestCase
+final class UuidTest extends TestCase
 {
     protected Uuid $uuid;
 
@@ -60,14 +62,19 @@ class UuidTest extends TestCase
             RamseyUuid::uuid5(RamseyUuid::fromString($namespace), 'foo')->toString(),
             $this->uuid->v5($namespace, 'foo')->toString()
         );
+        $this->assertSame(
+            RamseyUuid::uuid5(RamseyUuid::fromString($namespace), 'foo')->toString(),
+            $this->uuid->v5(RamseyUuid::fromString($namespace), 'foo')->toString()
+        );
     }
 
-    public function testV1UsesConfiguredNode(): void
+    public function testV1UsesConfiguredNodeAndClockSeq(): void
     {
-        $uuid = (new Uuid(['node' => '00:11:22:33:44:55']))->v1();
+        $uuid = (new Uuid(['node' => '00:11:22:33:44:55', 'clock_seq' => 123]))->v1();
 
         $this->assertSame(1, $uuid->getVersion());
         $this->assertSame('001122334455', $uuid->getNodeHex());
+        $this->assertSame('007b', $uuid->getFields()->getClockSeq()->toString());
     }
 
     public function testV6UsesConfiguredNode(): void
@@ -120,11 +127,43 @@ class UuidTest extends TestCase
         $this->assertSame(5, $uuid->getVersion());
     }
 
+    public function testMakeAcceptsUuidVersionEnum(): void
+    {
+        $this->assertSame(7, $this->uuid->make(UuidVersion::V7)->getVersion());
+        $this->assertSame(7, $this->uuid->make(7)->getVersion());
+        $this->assertSame(7, $this->uuid->make('V7')->getVersion());
+    }
+
     public function testMakeRejectsUnsupportedVersion(): void
     {
         $this->expectException(InvalidArgumentException::class);
 
         $this->uuid->make('v9');
+    }
+
+    public function testInvalidConfigIsRejected(): void
+    {
+        foreach ([
+            ['version' => 'v9'],
+            ['return_type' => 'invalid'],
+            ['clock_seq' => 16384],
+            ['clock_seq' => -1],
+            ['namespace' => 'not-a-uuid'],
+        ] as $config) {
+            try {
+                new Uuid($config);
+                $this->fail('预期配置校验失败：' . json_encode($config));
+            } catch (InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
+    public function testExplicitClockSeqIsValidated(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        $this->uuid->v1(null, 20000);
     }
 
     public function testNamespaceRejectsInvalidValue(): void
@@ -139,11 +178,13 @@ class UuidTest extends TestCase
         $object = (new Uuid(['return_type' => 'object']))->generate('v4');
         $string = (new Uuid(['return_type' => 'string']))->generate('v4');
         $simple = (new Uuid(['return_type' => 'simple']))->generate('v4');
+        $enum = (new Uuid(['return_type' => 'string']))->generate(UuidVersion::V7);
 
         $this->assertInstanceOf(UuidInterface::class, $object);
         $this->assertIsString($string);
         $this->assertMatchesRegularExpression('/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/', $string);
         $this->assertMatchesRegularExpression('/^[0-9a-f]{32}$/', $simple);
+        $this->assertMatchesRegularExpression('/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/', $enum);
     }
 
     public function testParseAndIsValid(): void
@@ -153,12 +194,26 @@ class UuidTest extends TestCase
         $this->assertTrue($this->uuid->isValid($uuid));
         $this->assertTrue($this->uuid->isValid($uuid->toString()));
         $this->assertFalse($this->uuid->isValid('not-a-uuid'));
+        $this->assertFalse($this->uuid->isValid(123));
         $this->assertSame($uuid->toString(), $this->uuid->parse($uuid->toString())->toString());
+        $this->assertSame($uuid, $this->uuid->parse($uuid));
     }
 
-    public function testGetFactoryAndConfig(): void
+    public function testCustomFactoryIsUsed(): void
     {
-        $this->assertSame($this->uuid->getFactory(), $this->uuid->getFactory());
-        $this->assertSame('v4', $this->uuid->getConfig()['version']);
+        $factory = new UuidFactory();
+        $uuid = new Uuid([], $factory);
+
+        $this->assertSame($factory, $uuid->getFactory());
+        $this->assertSame(4, $uuid->parse($factory->uuid4()->toString())->getVersion());
+    }
+
+    public function testGetConfigMergesDefaults(): void
+    {
+        $uuid = new Uuid(['version' => 'v7']);
+
+        $this->assertSame('v7', $uuid->getConfig()['version']);
+        $this->assertSame('dns', $uuid->getConfig()['namespace']);
+        $this->assertSame('object', $uuid->getConfig()['return_type']);
     }
 }

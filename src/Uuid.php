@@ -9,35 +9,45 @@ use InvalidArgumentException;
 use Ramsey\Uuid\Type\Hexadecimal;
 use Ramsey\Uuid\Uuid as RamseyUuid;
 use Ramsey\Uuid\UuidFactory;
-use Ramsey\Uuid\UuidFactoryInterface;
 use Ramsey\Uuid\UuidInterface;
 
-class Uuid
+/**
+ * ThinkPHP 8 UUID 生成器，默认配置取自 config/uuid.php。
+ */
+final readonly class Uuid
 {
-    public const VERSIONS = ['1', '3', '4', '5', '6', '7', '8'];
-
-    public const NAMESPACES = [
-        'dns' => RamseyUuid::NAMESPACE_DNS,
-        'url' => RamseyUuid::NAMESPACE_URL,
-        'oid' => RamseyUuid::NAMESPACE_OID,
+    /** 预定义命名空间 */
+    public const array NAMESPACES = [
+        'dns'  => RamseyUuid::NAMESPACE_DNS,
+        'url'  => RamseyUuid::NAMESPACE_URL,
+        'oid'  => RamseyUuid::NAMESPACE_OID,
         'x500' => RamseyUuid::NAMESPACE_X500,
     ];
 
-    protected array $config;
+    private const int MAX_CLOCK_SEQ = 0x3fff;
 
-    protected UuidFactoryInterface $factory;
+    /** @var array<string, mixed> */
+    private array $config;
 
-    public function __construct(array $config = [])
+    private UuidFactory $factory;
+
+    /**
+     * @param array<string, mixed> $config  覆盖默认配置
+     * @param UuidFactory|null     $factory 自定义 ramsey/uuid 工厂
+     */
+    public function __construct(array $config = [], ?UuidFactory $factory = null)
     {
-        $this->config = $config;
-        $this->factory = new UuidFactory();
+        $this->config  = array_merge(require dirname(__DIR__) . '/config/uuid.php', $config);
+        $this->factory = $factory ?? new UuidFactory();
+
+        $this->validateConfig();
     }
 
     public function v1(?string $node = null, ?int $clockSeq = null): UuidInterface
     {
         return $this->factory->uuid1(
-            $this->nodeHex($node ?? $this->configString('node')) ?: null,
-            $clockSeq ?? $this->configInt('clock_seq')
+            $this->nodeHex($node),
+            $this->normalizeClockSeq($clockSeq)
         );
     }
 
@@ -58,11 +68,11 @@ class Uuid
 
     public function v6(?string $node = null, ?int $clockSeq = null): UuidInterface
     {
-        $node = $this->nodeHex($node ?? $this->configString('node'));
+        $node = $this->nodeHex($node);
 
         return $this->factory->uuid6(
-            $node ? new Hexadecimal($node) : null,
-            $clockSeq ?? $this->configInt('clock_seq')
+            $node !== null ? new Hexadecimal($node) : null,
+            $this->normalizeClockSeq($clockSeq)
         );
     }
 
@@ -74,51 +84,43 @@ class Uuid
     public function v8(string $bytes): UuidInterface
     {
         if (strlen($bytes) === 32 && ctype_xdigit($bytes)) {
-            $bytes = hex2bin($bytes);
+            $bytes = (string) hex2bin($bytes);
         }
 
-        if (strlen($bytes) !== 16) {
-            throw new InvalidArgumentException('v8 的字节内容必须为 16 字节二进制数据或 32 位十六进制字符串');
-        }
-
-        return $this->factory->uuid8($bytes);
+        return strlen($bytes) === 16
+            ? $this->factory->uuid8($bytes)
+            : throw new InvalidArgumentException('v8 的字节内容必须为 16 字节二进制数据或 32 位十六进制字符串');
     }
 
-    public function make(?string $version = null, mixed ...$arguments): UuidInterface
+    public function make(UuidVersion|int|string|null $version = null, mixed ...$arguments): UuidInterface
     {
-        $version = $this->normalizeVersion($version);
-        $method = 'v' . $version;
-
-        return $this->{$method}(...$arguments);
-    }
-
-    public function generate(?string $version = null, mixed ...$arguments): UuidInterface|string
-    {
-        $uuid = $this->make($version, ...$arguments);
-
-        return match (strtolower($this->configString('return_type', 'object'))) {
-            'string' => $uuid->toString(),
-            'simple' => $uuid->getHex()->toString(),
-            default  => $uuid,
+        return match (UuidVersion::fromInput($version, $this->version())) {
+            UuidVersion::V1 => $this->v1(...$arguments),
+            UuidVersion::V3 => $this->v3(...$arguments),
+            UuidVersion::V4 => $this->v4(),
+            UuidVersion::V5 => $this->v5(...$arguments),
+            UuidVersion::V6 => $this->v6(...$arguments),
+            UuidVersion::V7 => $this->v7(...$arguments),
+            UuidVersion::V8 => $this->v8(...$arguments),
         };
+    }
+
+    public function generate(UuidVersion|int|string|null $version = null, mixed ...$arguments): UuidInterface|string
+    {
+        return $this->format()->format($this->make($version, ...$arguments));
     }
 
     public function parse(UuidInterface|string $value): UuidInterface
     {
-        if ($value instanceof UuidInterface) {
-            return $value;
-        }
-
-        return RamseyUuid::fromString($value);
+        return $value instanceof UuidInterface
+            ? $value
+            : $this->factory->fromString($value);
     }
 
     public function isValid(mixed $value): bool
     {
-        if ($value instanceof UuidInterface) {
-            return true;
-        }
-
-        return is_string($value) && RamseyUuid::isValid($value);
+        return $value instanceof UuidInterface
+            || (is_string($value) && $this->factory->getValidator()->validate($value));
     }
 
     public function namespace(string|UuidInterface|null $namespace = null): UuidInterface
@@ -127,51 +129,86 @@ class Uuid
             return $namespace;
         }
 
-        $namespace = $namespace ?: $this->configString('namespace', 'dns');
+        $namespace = $namespace !== null && $namespace !== ''
+            ? $namespace
+            : $this->configString('namespace');
+
         $key = strtolower($namespace);
 
         if (isset(self::NAMESPACES[$key])) {
-            return RamseyUuid::fromString(self::NAMESPACES[$key]);
+            return $this->factory->fromString(self::NAMESPACES[$key]);
         }
 
-        if (!RamseyUuid::isValid($namespace)) {
+        if (!$this->isValid($namespace)) {
             throw new InvalidArgumentException(sprintf('无效的 UUID 命名空间：%s', $namespace));
         }
 
-        return RamseyUuid::fromString($namespace);
+        return $this->factory->fromString($namespace);
     }
 
-    public function getFactory(): UuidFactoryInterface
+    public function getFactory(): UuidFactory
     {
         return $this->factory;
     }
 
+    /** @return array<string, mixed> */
     public function getConfig(): array
     {
         return $this->config;
     }
 
-    protected function normalizeVersion(?string $version): string
+    private function validateConfig(): void
     {
-        $version = strtolower(trim((string) ($version ?: $this->configString('version', 'v4'))));
-        $version = ltrim($version, 'v');
-
-        if (!in_array($version, self::VERSIONS, true)) {
-            throw new InvalidArgumentException(sprintf(
-                '不支持的 UUID 版本：%s，仅支持 v1、v3、v4、v5、v6、v7、v8',
-                $version
-            ));
-        }
-
-        return $version;
+        $this->version();
+        $this->format();
+        $this->clockSeq();
+        $this->namespace();
     }
 
-    protected function nodeHex(string $node): string
+    private function version(): UuidVersion
     {
-        $node = preg_replace('/[:\-\s]/', '', $node) ?? '';
+        return UuidVersion::fromInput($this->config['version'] ?? null);
+    }
+
+    private function format(): UuidFormat
+    {
+        return UuidFormat::fromConfig($this->config['return_type'] ?? null);
+    }
+
+    private function normalizeClockSeq(?int $clockSeq): ?int
+    {
+        if ($clockSeq === null) {
+            return $this->clockSeq();
+        }
+
+        if ($clockSeq < 0 || $clockSeq > self::MAX_CLOCK_SEQ) {
+            throw new InvalidArgumentException('clock_seq 必须是 0 - 16383 之间的整数');
+        }
+
+        return $clockSeq;
+    }
+
+    private function clockSeq(): ?int
+    {
+        $value = $this->config['clock_seq'] ?? null;
+
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        if (!is_int($value) && !(is_string($value) && ctype_digit($value))) {
+            throw new InvalidArgumentException('clock_seq 必须是 0 - 16383 之间的整数');
+        }
+
+        return $this->normalizeClockSeq((int) $value);
+    }
+
+    private function nodeHex(?string $node): ?string
+    {
+        $node = preg_replace('/[:\-\s]/', '', $node ?? $this->configString('node')) ?? '';
 
         if ($node === '') {
-            return '';
+            return null;
         }
 
         if (!ctype_xdigit($node) || strlen($node) > 12) {
@@ -181,17 +218,10 @@ class Uuid
         return str_pad(strtolower($node), 12, '0', STR_PAD_LEFT);
     }
 
-    protected function configString(string $key, string $default = ''): string
+    private function configString(string $key, string $default = ''): string
     {
         $value = $this->config[$key] ?? $default;
 
         return is_scalar($value) ? (string) $value : $default;
-    }
-
-    protected function configInt(string $key): ?int
-    {
-        $value = $this->config[$key] ?? null;
-
-        return $value === null || $value === '' ? null : (int) $value;
     }
 }

@@ -4,13 +4,15 @@ declare(strict_types=1);
 
 namespace Initearth\ThinkUuid\Tests;
 
+use Initearth\ThinkUuid\Facade\Uuid as UuidFacade;
+use Initearth\ThinkUuid\Service;
+use Initearth\ThinkUuid\Uuid;
+use Initearth\ThinkUuid\UuidVersion;
 use PHPUnit\Framework\TestCase;
 use Ramsey\Uuid\UuidInterface;
 use think\App;
-use Initearth\ThinkUuid\Service;
-use Initearth\ThinkUuid\Uuid;
 
-class ServiceTest extends TestCase
+final class ServiceTest extends TestCase
 {
     protected function createApp(array $userConfig = []): App
     {
@@ -25,14 +27,27 @@ class ServiceTest extends TestCase
         return $app;
     }
 
-    public function testServiceBindsUuidInstance(): void
+    public function testServiceBindsSharedSingleton(): void
     {
         $app = $this->createApp();
 
-        $uuid = $app->make('uuid');
+        $fromAlias = $app->make('uuid');
+        $fromClass = $app->make(Uuid::class);
 
-        $this->assertInstanceOf(Uuid::class, $uuid);
-        $this->assertSame('v4', $uuid->getConfig()['version']);
+        $this->assertInstanceOf(Uuid::class, $fromAlias);
+        $this->assertSame($fromAlias, $fromClass);
+        $this->assertSame('v4', $fromAlias->getConfig()['version']);
+    }
+
+    public function testServiceSupportsConstructorInjection(): void
+    {
+        $app = $this->createApp(['version' => 'v7']);
+
+        $result = $app->invoke(function (Uuid $uuid): UuidInterface {
+            return $uuid->generate();
+        });
+
+        $this->assertSame(7, $result->getVersion());
     }
 
     public function testUserConfigOverridesPackageDefault(): void
@@ -43,6 +58,8 @@ class ServiceTest extends TestCase
 
         $this->assertSame('v7', $uuid->getConfig()['version']);
         $this->assertSame('url', $uuid->getConfig()['namespace']);
+        $this->assertSame('object', $uuid->getConfig()['return_type']);
+        $this->assertSame('v7', $app->config->get('uuid.version'));
         $this->assertSame(7, $uuid->generate()->getVersion());
     }
 
@@ -56,7 +73,7 @@ class ServiceTest extends TestCase
         $this->assertMatchesRegularExpression('/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/', $value);
     }
 
-    public function testHelperUsesConfiguredNamespace(): void
+    public function testHelperAcceptsEnumAndUsesConfiguredNamespace(): void
     {
         $this->createApp(['namespace' => 'url']);
 
@@ -64,16 +81,18 @@ class ServiceTest extends TestCase
             \Ramsey\Uuid\Uuid::uuid5(\Ramsey\Uuid\Uuid::fromString(\Ramsey\Uuid\Uuid::NAMESPACE_URL), 'foo')->toString(),
             uuid('v5', null, 'foo')
         );
+        $this->assertSame(7, \Ramsey\Uuid\Uuid::fromString(uuid(UuidVersion::V7))->getVersion());
     }
 
     public function testFacadeResolvesFromContainer(): void
     {
-        $this->createApp();
+        $app = $this->createApp();
 
-        $uuid = \Initearth\ThinkUuid\facade\Uuid::v4();
+        $uuid = UuidFacade::v4();
 
         $this->assertInstanceOf(UuidInterface::class, $uuid);
         $this->assertSame(4, $uuid->getVersion());
-        $this->assertTrue(\Initearth\ThinkUuid\facade\Uuid::isValid($uuid));
+        $this->assertTrue(UuidFacade::isValid($uuid));
+        $this->assertSame($app->make('uuid'), UuidFacade::instance());
     }
 }

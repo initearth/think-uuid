@@ -3,16 +3,14 @@
 declare(strict_types=1);
 
 use Initearth\ThinkUuid\Uuid;
+use Initearth\ThinkUuid\UuidVersion;
 
 if (!function_exists('uuid')) {
-
-    function uuid(?string $version = null, mixed ...$arguments): string
+    function uuid(UuidVersion|int|string|null $version = null, mixed ...$arguments): string
     {
+        /** @var Uuid $uuid */
+        $uuid = \think\Container::getInstance()->make('uuid');
 
-        $instance = function_exists('app')
-            ? app('uuid')
-            : \think\Container::getInstance()->make('uuid');
-
-        return $instance->make($version, ...$arguments)->toString();
+        return $uuid->make($version, ...$arguments)->toString();
     }
 }

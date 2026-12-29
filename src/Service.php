@@ -6,18 +6,25 @@ namespace Initearth\ThinkUuid;
 
 use think\Service as ThinkService;
 
-class Service extends ThinkService
+final class Service extends ThinkService
 {
+    /**
+     * ThinkPHP 8 服务绑定：'uuid' 与 Uuid::class 共用同一容器实例。
+     *
+     * @var array<string, string>
+     */
+    public array $bind = [
+        'uuid' => Uuid::class,
+    ];
+
     public function register(): void
     {
-        $defaults = require dirname(__DIR__) . '/config/uuid.php';
-        $current = (array) $this->app->config->get('uuid', []);
+        $config = array_merge(
+            require dirname(__DIR__) . '/config/uuid.php',
+            (array) $this->app->config->get('uuid', [])
+        );
 
-        $this->app->config->set(array_diff_key($defaults, $current), 'uuid');
-
-        $app = $this->app;
-        $this->app->bind('uuid', function () use ($app) {
-            return new Uuid((array) $app->config->get('uuid', []));
-        });
+        $this->app->config->set($config, 'uuid');
+        $this->app->bind(Uuid::class, static fn (): Uuid => new Uuid($config));
     }
 }
