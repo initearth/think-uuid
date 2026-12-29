@@ -6,7 +6,6 @@ export default defineConfig({
   title: 'think-uuid',
   description: 'ThinkPHP 8 专用 UUID 生成与解析组件，基于 ramsey/uuid',
   lastUpdated: true,
-  cleanUrls: true,
 
   themeConfig: {
     nav: [

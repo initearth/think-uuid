@@ -1,86 +1,55 @@
-## ThinkPHP-PanGu - 盘古ThinkPHP开源索引!
-面向 ThinkPHP 的开源工程索引：组件、框架、服务与发布工具，按能力组织，持续整理。
-仓库地址：**<https://github.com/initearth/ThinkPHP-PanGu/>**
-在线站点：**<https://initearth.github.io/ThinkPHP-PanGu/>**
-
 # think-uuid
 
-基于 [ramsey/uuid](https://github.com/ramsey/uuid) 的 ThinkPHP 8 专用 UUID 生成与解析组件，支持 UUID v1、v3、v4、v5、v6、v7、v8。
+[![PHP](https://img.shields.io/badge/php-%3E%3D8.3-777bb4?logo=php&logoColor=white)](https://www.php.net/)
+[![ThinkPHP](https://img.shields.io/badge/thinkphp-%3E%3D8.1-ef5b4c)](https://www.thinkphp.cn/)
+[![Packagist](https://img.shields.io/packagist/v/initearth/think-uuid.svg)](https://packagist.org/packages/initearth/think-uuid)
+[![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+面向 **ThinkPHP 8** 的 UUID 生成与解析组件，基于 [ramsey/uuid](https://github.com/ramsey/uuid)，完整支持 v1、v3、v4、v5、v6、v7、v8。
+
+📖 完整文档：<https://initearth.github.io/think-uuid/>
+
+## 特性
+
+- 原生适配 ThinkPHP 8 服务发现、容器绑定与门面，`uuid` 与 `Uuid::class` 共享同一单例，支持构造函数注入
+- PHP 8.3 类型安全：`UuidVersion` / `UuidFormat` 枚举、`final readonly` 类、构造期配置校验
+- 支持 v7 时间戳有序 UUID，适合作为数据库主键
+- 可注入自定义 `UuidFactory`，解析与校验行为保持一致
 
 ## 环境要求
 
-- PHP >= 8.3
-- ThinkPHP >= 8.1
-- ramsey/uuid >= 4.7
+| 依赖 | 版本 |
+| --- | --- |
+| PHP | >= 8.3 |
+| topthink/framework | >= 8.1 |
+| ramsey/uuid | >= 4.7 |
 
 ## 安装
 
 ```bash
 composer require initearth/think-uuid
-```
-
-包通过 `extra.think.services` 声明服务，执行以下命令完成服务发现：
-
-```bash
 php think service:discover
 ```
 
-如果项目未开启自动发现，也可以在 `config/service.php` 中手动注册：
+未开启自动服务发现时，可在 `config/service.php` 手动注册：`\Initearth\ThinkUuid\Service::class`。
+
+## 快速上手
 
 ```php
-return [
-    \Initearth\ThinkUuid\Service::class,
-];
-```
-
-`Service` 通过 ThinkPHP 8 的 `$bind` 属性将 `uuid` 与 `Initearth\ThinkUuid\Uuid::class` 绑定到同一个容器单例，因此支持构造函数依赖注入。
-
-## 配置
-
-组件默认配置位于 `config/uuid.php`，将本文件复制到项目的 `config/uuid.php` 后仅需列出要覆盖的键：
-
-```php
-return [
-    // 默认 UUID 版本：v1、v3、v4、v5、v6、v7、v8
-    'version' => 'v4',
-
-    // v3 / v5 的命名空间，支持 dns、url、oid、x500 或完整 UUID 字符串
-    'namespace' => 'dns',
-
-    // v1 / v6 的节点标识，支持 00:11:22:33:44:55 或十六进制串
-    'node' => '',
-
-    // v1 / v6 的时钟序列，取值范围 0 - 16383
-    'clock_seq' => null,
-
-    // generate() 返回格式：object、string、simple
-    'return_type' => 'object',
-];
-```
-
-配置在构造时校验，非法版本、返回格式或时钟序列会抛出 `InvalidArgumentException`。
-
-## 使用
-
-### 助手函数
-
-```php
+use Initearth\ThinkUuid\Facade\Uuid;
 use Initearth\ThinkUuid\UuidVersion;
 
-uuid();      // 按配置的默认版本生成，返回字符串
-uuid('v4');  // 生成 v4
-uuid(UuidVersion::V7); // 也可传入枚举
-uuid('v5', null, 'example.com'); // 使用配置的命名空间生成 v5
-```
+// 门面
+$id = Uuid::v7()->toString();          // 36 位字符串，时间有序，适合数据库主键
 
-### 依赖注入 / 容器
+// 助手函数（始终返回字符串）
+$id = uuid();                          // 按配置默认版本生成
+$id = uuid(UuidVersion::V4);
 
-```php
-use Initearth\ThinkUuid\Uuid;
-
+// 容器 / 依赖注入
 class OrderService
 {
-    public function __construct(private Uuid $uuid)
+    public function __construct(private \Initearth\ThinkUuid\Uuid $uuid)
     {
     }
 
@@ -89,85 +58,43 @@ class OrderService
         return $this->uuid->v7()->toString();
     }
 }
-
-// 以下三种方式获取的是同一个实例
-app('uuid');
-app(Uuid::class);
 ```
 
-### 门面
+## 配置
+
+需要自定义时，将包内 `config/uuid.php` 复制到应用 `config/uuid.php`，只列出要覆盖的键：
 
 ```php
-use Initearth\ThinkUuid\Facade\Uuid;
-
-$uuid = Uuid::v4();                     // Ramsey\Uuid\UuidInterface
-$id   = Uuid::v7()->toString();         // 36 位字符串
-$id   = Uuid::v4()->getHex()->toString(); // 32 位小写十六进制
+return [
+    'version' => 'v7',        // 默认版本：v1 ~ v8
+    'return_type' => 'string', // object / string / simple
+];
 ```
 
-### 生成方法
-
-```php
-use Initearth\ThinkUuid\UuidVersion;
-
-$uuid = app('uuid');
-
-$uuid->v1();
-$uuid->v3(null, 'example.com');
-$uuid->v4();
-$uuid->v5('url', 'example.com');
-$uuid->v6();
-$uuid->v7();
-$uuid->v8('00112233445566778899aabbccddeeff');
-
-// 按配置的默认版本/格式生成
-$value = $uuid->generate();
-
-// 指定版本生成（支持 UuidVersion 枚举或字符串）
-$value = $uuid->generate(UuidVersion::V7);
-$value = $uuid->generate('v5', null, 'example.com');
-
-// 仅获取 UuidInterface 对象
-$object = $uuid->make('v4');
-```
-
-`return_type` 为 `object` 时返回 `Ramsey\Uuid\UuidInterface`，为 `string` 时返回 36 位带连字符字符串，为 `simple` 时返回 32 位无连字符字符串。
-
-### 解析与校验
-
-```php
-$uuid = app('uuid');
-
-$uuid->isValid('9b2c1f0e-...');   // bool
-$uuid->parse('9b2c1f0e-...');     // UuidInterface
-$uuid->parse($uuidObject);        // 原样返回
-$uuid->namespace('url');          // 获取预定义命名空间
-```
-
-### 自定义 ramsey/uuid 工厂
-
-```php
-use Initearth\ThinkUuid\Uuid;
-use Ramsey\Uuid\UuidFactory;
-
-$uuid = new Uuid(['version' => 'v7'], new UuidFactory());
-```
-
-### 数据库主键
-
-v7 按时间戳排序，索引友好，适合作为 MySQL、PostgreSQL 等数据库的主键；使用 `char(36)` 存储带连字符字符串，或使用 `binary(16)` 存储 `Uuid::v7()->getBytes()`。
-
-## 版本选择建议
-
-| 版本 | 生成依据 | 适用场景 |
+| 键 | 默认值 | 说明 |
 | --- | --- | --- |
-| v1 | 时间 + MAC 地址 | 需要时间有序，且可接受暴露节点信息 |
-| v3 | MD5(命名空间 + 名称) | 需要由名称稳定生成，安全性要求不高 |
-| v4 | 随机数 | 通用场景，使用最广泛 |
-| v5 | SHA1(命名空间 + 名称) | 需要由名称稳定生成，安全性高于 v3 |
-| v6 | 可排序时间 | 需要时间有序且兼容 v1 结构 |
-| v7 | Unix 时间戳 + 随机数 | 数据库主键、日志 ID 等时间有序场景 |
-| v8 | 自定义字节 | 需要自定义实现 |
+| `version` | `'v4'` | `make()` / `generate()` / `uuid()` 的默认版本 |
+| `namespace` | `'dns'` | v3 / v5 命名空间：`dns`、`url`、`oid`、`x500` 或完整 UUID |
+| `node` | `''` | v1 / v6 节点标识，留空自动获取 |
+| `clock_seq` | `null` | v1 / v6 时钟序列，范围 `0 - 16383` |
+| `return_type` | `'object'` | `generate()` 返回格式：`object`、`string`、`simple` |
+
+非法配置在构造时即抛出 `InvalidArgumentException`。完整配置项说明见 [配置文档](https://initearth.github.io/think-uuid/guide/configuration.html)。
+
+## 常用 API
+
+```php
+$uuid = app('uuid');
+
+$uuid->v4();                                  // 生成指定版本，返回 UuidInterface
+$uuid->v5('url', 'example.com');              // 指定命名空间与名称
+$uuid->generate();                            // 按配置的 version 与 return_type 生成
+$uuid->generate(UuidVersion::V7);             // 指定版本生成
+$uuid->isValid('9b2c1f0e-...');               // 校验
+$uuid->parse('9b2c1f0e-...');                 // 解析为 UuidInterface
+```
+
+更多用法与完整 API 签名见 [使用指南](https://initearth.github.io/think-uuid/guide/usage.html) 与 [API 参考](https://initearth.github.io/think-uuid/api/uuid.html)。
 
 ## 测试
 
